@@ -7,6 +7,7 @@ const icons = {
   clipboard: '<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M9 12h6m-6 4h6"/>',
   notebook: '<rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4m-4 5h4m-4 5h4m3-9h6m-6 4h6"/>',
   book: '<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/>',
+  message: '<path d="M4 4h16v12h-9l-5 4v-4H4zM8 8h8m-8 4h5"/>',
   sprout: '<path d="M12 21v-8m0 2c1-5 4-7 9-7 0 5-3 8-9 8m0-3c0-5-3-8-9-8 0 5 3 8 9 8Z"/>',
   user: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
@@ -23,7 +24,7 @@ const icons = {
 };
 
 const pages = {
-  overview: "Overview", schedule: "Schedule", log: "Learning Log",
+  overview: "Overview", schedule: "Schedule", guides: "Rotation Guides", "text-pass": "Text Pass", log: "Learning Log",
   notes: "Study Notes", resources: "Resources"
 };
 const types = {
@@ -155,7 +156,7 @@ function save(message) {
 }
 
 function getRoute() {
-  const route = location.hash.slice(1);
+  const route = location.hash.slice(1).split("/")[0];
   return Object.hasOwn(pages, route) ? route : "overview";
 }
 
@@ -216,7 +217,10 @@ function overview() {
         <div class="eyebrow">${icon("sprout")} OB/GYN CLERKSHIP</div>
         <h1>The Rotation Room</h1>
         <p>Plan your shifts, keep track of what you’re learning, and make a little space to study.</p>
-        <a class="button button-primary" href="#schedule">View schedule ${icon("arrow")}</a>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#schedule">View schedule ${icon("arrow")}</a>
+          <a class="text-link" href="#text-pass">Draft a text pass ${icon("arrow")}</a>
+        </div>
       </div>
     </section>
     <section class="stats" aria-label="Rotation at a glance">${stats.map(([symbol, tone, label, value, detail]) => `
@@ -243,7 +247,12 @@ function heading(title, description, button = "") {
 function schedule() {
   const shifts = orderedShifts();
   return heading("Schedule", "Plan rounds, clinics, teaching sessions, and time in the OR.", primaryButton("Add shift", "shifts")) +
-    `<section class="panel"><div class="panel-heading"><div><h2>Rotation calendar</h2><p>${rotationDates()}${state.rotation.start ? "" : " · Exact start date pending"}</p></div></div>${shiftRows(shifts, true)}</section>`;
+    `<section class="panel"><div class="panel-heading"><div><h2>Rotation calendar</h2><p>${rotationDates()}${state.rotation.start ? "" : " · Exact start date pending"}</p></div></div>${shiftRows(shifts, true)}</section>
+     <section class="panel schedule-reference">
+       <div class="panel-heading"><div><h2>Reference rosters</h2><p>October–November duty patterns from the rotation guides</p></div></div>
+       <div class="reference-links"><a class="text-link" href="#guides/duty-overview">Duty schedule overview ${icon("arrow")}</a>
+       <a class="text-link" href="#guides/ward-roster">Updated ward duty roster ${icon("arrow")}</a></div>
+     </section>`;
 }
 
 function entryRows(entries, kind) {
@@ -283,7 +292,7 @@ function resources() {
 
 function render() {
   const route = getRoute();
-  const views = { overview, schedule, log: learningLog, notes, resources };
+  const views = { overview, schedule, guides: rotationTools.guideView, "text-pass": rotationTools.textPassView, log: learningLog, notes, resources };
   document.querySelector("#breadcrumb").textContent = pages[route];
   document.querySelector("#display-date").textContent = formatDate(today(), { weekday: "long", month: "long", day: "numeric" });
   document.querySelector("#edit-rotation").setAttribute("aria-label", "Edit rotation dates");
@@ -292,6 +301,8 @@ function render() {
     else link.removeAttribute("aria-current");
   }
   page.innerHTML = views[route]();
+  if (route === "guides") rotationTools.mountGuides(page);
+  if (route === "text-pass") rotationTools.mountTextPass(page);
   fillIcons();
 }
 
