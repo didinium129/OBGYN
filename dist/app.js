@@ -30,14 +30,14 @@ const types = {
   "Labor & delivery": "sage", "Clinic": "rose", "Operating room": "honey",
   "Teaching": "lavender", "Other": "sage"
 };
-const startDate = "2026-11-30";
-const sample = {
-  rotation: { start: startDate, weeks: 4 },
-  shifts: [
-    { id: "s1", date: startDate, title: "Labor & delivery rounds", time: "07:00", location: "L&D unit", type: "Labor & delivery" },
-    { id: "s2", date: "2026-12-01", title: "Antenatal clinic", time: "09:00", location: "Outpatient clinic", type: "Clinic" },
-    { id: "s3", date: "2026-12-03", title: "Gynecology OR", time: "07:30", location: "Main OR", type: "Operating room" }
-  ],
+const oldDemoShifts = [
+  { id: "s1", date: "2026-11-30", title: "Labor & delivery rounds", time: "07:00", location: "L&D unit", type: "Labor & delivery" },
+  { id: "s2", date: "2026-12-01", title: "Antenatal clinic", time: "09:00", location: "Outpatient clinic", type: "Clinic" },
+  { id: "s3", date: "2026-12-03", title: "Gynecology OR", time: "07:30", location: "Main OR", type: "Operating room" }
+];
+const defaults = {
+  rotation: { startMonth: "2026-12", start: "", end: "2027-01-31" },
+  shifts: [],
   tasks: [
     { id: "t1", title: "Review the stages of labor", detail: "Obstetrics", done: true },
     { id: "t2", title: "Practice an antenatal history", detail: "Clinical skills", done: false },
@@ -49,10 +49,25 @@ const sample = {
 };
 
 const storageKey = "rotation-room-v1";
-let state = structuredClone(sample);
+let state = structuredClone(defaults);
 try {
   const previous = JSON.parse(localStorage.getItem(storageKey));
-  if (previous && typeof previous === "object") state = { ...state, ...previous };
+  if (previous && typeof previous === "object") {
+    const saved = { ...state, ...previous };
+    if (saved.rotation.weeks) {
+      const { start, weeks } = saved.rotation;
+      if (start === "2026-11-30" && weeks === 4) {
+        saved.rotation = { ...defaults.rotation };
+      } else {
+        const end = new Date(Date.parse(start) + (weeks * 7 - 1) * 86400000);
+        saved.rotation = { startMonth: start.slice(0, 7), start, end: end.toISOString().slice(0, 10) };
+      }
+      saved.shifts = saved.shifts.filter(shift => !oldDemoShifts.some(demo =>
+        Object.entries(demo).every(([key, value]) => shift[key] === value)
+      ));
+    }
+    state = saved;
+  }
 } catch { /* The workspace still works for this session when storage is unavailable. */ }
 
 const page = document.querySelector("#page");
@@ -101,9 +116,25 @@ function orderedShifts() {
   return [...state.shifts].sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`));
 }
 
-function weekNumber() {
-  const days = (Date.parse(today()) - Date.parse(state.rotation.start)) / 86400000;
-  return Math.floor(days / 7) + 1;
+function rotationDates() {
+  const { startMonth, start, end } = state.rotation;
+  const from = start
+    ? formatDate(start, { dateStyle: "long" })
+    : formatDate(startMonth + "-01", { month: "long", year: "numeric" });
+  return `${from} – ${formatDate(end, { dateStyle: "long" })}`;
+}
+
+function rotationStatus() {
+  const { startMonth, start, end } = state.rotation;
+  const date = today();
+  if (date > end) return "Completed";
+  if (date < (start || startMonth + "-01")) return "Upcoming";
+  if (!start) {
+    const from = formatDate(startMonth + "-01", { month: "short" });
+    return startMonth === end.slice(0, 7) ? from : `${from}–${formatDate(end, { month: "short" })}`;
+  }
+  const days = (Date.parse(date) - Date.parse(start)) / 86400000;
+  return `Week ${Math.floor(days / 7) + 1}`;
 }
 
 function announce(message) {
@@ -140,7 +171,7 @@ function actions(kind, id, title) {
 }
 
 function shiftRows(shifts, editable = false) {
-  if (!shifts.length) return '<p class="empty">No shifts scheduled.</p>';
+  if (!shifts.length) return '<p class="empty">Your duty schedule is pending. Add shifts when your assignments are available.</p>';
   return `<ul class="shift-list">${shifts.map(shift => {
     const date = formatDate(shift.date, { weekday: "short" });
     const detail = [timeLabel(shift.time), shift.location].filter(Boolean).join(" · ");
@@ -172,12 +203,10 @@ function progress() {
 function overview() {
   const upcoming = orderedShifts().filter(shift => shift.date >= today());
   const shifts = upcoming.length ? upcoming.slice(0, 3) : orderedShifts().slice(-3);
-  const week = weekNumber();
-  const rotationStatus = week < 1 ? "Starts soon" : week > state.rotation.weeks ? "Completed" : `Week ${week}`;
   const taskCount = state.tasks.filter(task => task.done).length;
   const stats = [
-    ["calendar", "", "Rotation", rotationStatus, `${state.rotation.weeks}-week block`],
-    ["clock", "rose", "Upcoming shifts", upcoming.length, upcoming.length ? "On your schedule" : "Schedule is clear"],
+    ["calendar", "", "Rotation", rotationStatus(), rotationDates()],
+    ["clock", "rose", "Upcoming shifts", upcoming.length, upcoming.length ? "On your schedule" : state.shifts.length ? "No upcoming shifts" : "Schedule pending"],
     ["clipboard", "honey", "Learning log", state.log.length, state.log.length === 1 ? "Entry saved" : "Entries saved"],
     ["check", "lavender", "Study tasks", `${taskCount}/${state.tasks.length}`, "Completed"]
   ];
@@ -214,7 +243,7 @@ function heading(title, description, button = "") {
 function schedule() {
   const shifts = orderedShifts();
   return heading("Schedule", "Plan rounds, clinics, teaching sessions, and time in the OR.", primaryButton("Add shift", "shifts")) +
-    `<section class="panel"><div class="panel-heading"><div><h2>Rotation calendar</h2><p>Starts ${formatDate(state.rotation.start, { dateStyle: "long" })} · ${state.rotation.weeks} weeks</p></div></div>${shiftRows(shifts, true)}</section>`;
+    `<section class="panel"><div class="panel-heading"><div><h2>Rotation calendar</h2><p>${rotationDates()}${state.rotation.start ? "" : " · Exact start date pending"}</p></div></div>${shiftRows(shifts, true)}</section>`;
 }
 
 function entryRows(entries, kind) {
@@ -277,9 +306,9 @@ function openEditor(kind, id) {
   editing = { kind, id };
   document.querySelector("#dialog-title").textContent = kind === "rotation" ? "Rotation dates" : `${verb} ${names[kind]}`;
   if (kind === "rotation") {
-    fields.innerHTML = input("Start date", "start", state.rotation.start, { type: "date" }) +
-      input("Length in weeks", "weeks", state.rotation.weeks, { type: "number", extra: 'min="1" max="52"' }) +
-      "<p>Shifts keep the dates you assigned to them.</p>";
+    fields.innerHTML = input("Start month", "startMonth", state.rotation.startMonth, { type: "month", extra: 'pattern="[0-9]{4}-(0[1-9]|1[0-2])" title="YYYY-MM"' }) +
+      input("Exact start date (optional)", "start", state.rotation.start, { type: "date", required: false }) +
+      input("End date", "end", state.rotation.end, { type: "date" });
   } else {
     fields.innerHTML = input("Title", "title", item.title, { extra: 'maxlength="100"' });
     if (kind === "shifts") {
@@ -315,8 +344,17 @@ form.addEventListener("submit", event => {
     blank.reportValidity();
     return;
   }
-  if (kind === "rotation") state.rotation = { start: values.start, weeks: Number(values.weeks) };
-  else if (id) {
+  if (kind === "rotation") {
+    const { start, end } = values;
+    const startMonth = start ? start.slice(0, 7) : values.startMonth;
+    if (end < (start || startMonth + "-01")) {
+      const endField = fields.querySelector('[name="end"]');
+      endField.setCustomValidity("Choose an end date on or after the rotation starts.");
+      endField.reportValidity();
+      return;
+    }
+    state.rotation = { startMonth, start, end };
+  } else if (id) {
     const item = state[kind].find(entry => entry.id === id);
     Object.assign(item, values);
   } else {
@@ -330,7 +368,10 @@ form.addEventListener("submit", event => {
   button?.focus();
 });
 
-form.addEventListener("input", event => event.target.setCustomValidity?.(""));
+form.addEventListener("input", event => {
+  event.target.setCustomValidity?.("");
+  if (editing?.kind === "rotation") fields.querySelector('[name="end"]').setCustomValidity("");
+});
 
 page.addEventListener("click", event => {
   const button = event.target.closest("button");
