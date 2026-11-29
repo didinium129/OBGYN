@@ -158,7 +158,7 @@ function taskRows(tasks, editable = false) {
   if (!tasks.length) return '<p class="empty">No study tasks yet.</p>';
   return `<ul class="task-list">${tasks.map(task => `<li class="task">
     <label><input type="checkbox" data-task="${escapeText(task.id)}" ${task.done ? "checked" : ""}>
-      <span><strong>${escapeText(task.title)}</strong>${task.detail ? `<p>${escapeText(task.detail)}</p>` : ""}</span>
+      <span><strong>${escapeText(task.title)}</strong>${task.detail ? `<small>${escapeText(task.detail)}</small>` : ""}</span>
     </label>${editable ? actions("tasks", task.id, task.title) : ""}
   </li>`).join("")}</ul>`;
 }
@@ -355,8 +355,13 @@ page.addEventListener("change", event => {
   page.querySelector(`[data-task="${id}"]`)?.focus();
 });
 
+const main = document.querySelector("#main");
+document.querySelector(".skip").addEventListener("click", event => {
+  event.preventDefault();
+  main.focus();
+});
 window.addEventListener("hashchange", () => {
   render();
-  if (location.hash !== "#main") document.querySelector("#main").focus();
+  main.focus();
 });
 render();
